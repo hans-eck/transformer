@@ -1,10 +1,19 @@
 import torch
+from torch.backends.mps import is_available
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 import json
 
 
 from data.clean_data import get_raw_data
+
+
+if torch.backends.mps.is_available():
+    device = "mps"
+elif torch.cuda.is_available():
+    device = "cuda"
+else:
+    device = "cpu"
 
 with open("./data/char_to_int_dict.json", "r") as a, open("./data/int_to_char_dict.json", "r") as b:
     char_to_int_dict = json.load(a)
@@ -53,7 +62,7 @@ class Transformer(nn.Module):
 
     def forward(self, x):
         # x = (batch_size, SEQUENCE_LENGTH)
-        positions = torch.arange(x.shape[1]).to("mps")
+        positions = torch.arange(x.shape[1]).to(device)
         # x.shape[1] = SEQUENCE_LENGTH
         # torch.arange(5) = torch.tensor([0, 1, 2, 3, 4])
         pos_embeddings = self.pos_embedding(positions)
@@ -70,7 +79,7 @@ class Transformer(nn.Module):
             print("Input size exceeds 32. Error.")
         generated_tokens = []
         for i in range(20):
-            input = torch.tensor([get_int_from_char(char) for char in input_sentence] + generated_tokens).to("mps")
+            input = torch.tensor([get_int_from_char(char) for char in input_sentence] + generated_tokens).to(device)
             input = input.unsqueeze(0)
             # add fake batch_dim
             logits = self.forward(input).squeeze(0)[-1]
@@ -97,7 +106,7 @@ class AttentionHead(nn.Module):
 
     def forward(self, x):
         seq_len = x.shape[1]
-        mask = torch.tril(torch.ones(seq_len, seq_len)).to("mps")
+        mask = torch.tril(torch.ones(seq_len, seq_len)).to(device)
         self.register_buffer('mask', mask)
 
         Q = self.q(x)
@@ -178,8 +187,8 @@ def train(net, learning_rate, num_epochs, dataloader):
         loss_acc = 0 
         i = 0
         for x, y in dataloader:
-            x = x.to("mps")
-            y = y.to("mps")
+            x = x.to(device)
+            y = y.to(device)
 
             optimizer.zero_grad()
 
@@ -197,7 +206,7 @@ def train(net, learning_rate, num_epochs, dataloader):
 
         print(f"\n=== Epoch {epoch} loss {loss_acc/i:.4f} ===", flush=True)
 
-net = Transformer(64, 128).to("mps")
+net = Transformer(64, 128).to(device)
 
 net.sample("Hello how ar")
 train(net, 0.001, 1, dataloader)
